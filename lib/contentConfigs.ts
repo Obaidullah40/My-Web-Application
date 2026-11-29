@@ -29,6 +29,7 @@ export interface ContentConfig {
   fields: FieldConfig[];
   columns: ColumnConfig[];
   defaults: Record<string, unknown>;
+  canImport?: boolean; // the server can copy the website's built-in items into an empty list
 }
 
 const s = (value: unknown) => (typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value));
@@ -47,7 +48,7 @@ export const SKILLS: ContentConfig = {
   singular: 'skill',
   description: 'The skills and technologies shown in the Skills section of your website.',
   emptyHint:
-    'No skill is saved yet, so the website shows its built-in skills. Add your own here, or run node scripts/seedContent.js in the server folder to load them and then edit them.',
+    'No skill is saved here yet, so the website still shows its built-in skills. Load them below to edit them, or add your own.',
   fields: [
     { key: 'name', label: 'Name', type: 'text', required: true, placeholder: 'React', half: true },
     {
@@ -69,6 +70,7 @@ export const SKILLS: ContentConfig = {
     { label: 'Level', render: (i) => `${s(i.level)}%` },
   ],
   defaults: { name: '', category: '', level: '80', sortOrder: '0', isPublished: true },
+  canImport: true,
 };
 
 export const SERVICES: ContentConfig = {
@@ -77,7 +79,7 @@ export const SERVICES: ContentConfig = {
   singular: 'service',
   description: 'The services shown in the Services section of your website.',
   emptyHint:
-    'No service is saved yet, so the website shows its built-in services. Add your own here, or run node scripts/seedContent.js in the server folder to load them and then edit them.',
+    'No service is saved here yet, so the website still shows its built-in services. Load them below to edit them, or add your own.',
   fields: [
     { key: 'title', label: 'Title', type: 'text', required: true, placeholder: 'Frontend Development' },
     { key: 'description', label: 'Short description', type: 'textarea' },
@@ -103,6 +105,7 @@ export const SERVICES: ContentConfig = {
     { label: 'Points', render: (i) => String(Array.isArray(i.points) ? i.points.length : 0) },
   ],
   defaults: { title: '', description: '', points: [], icon: 'code', sortOrder: '0', isPublished: true },
+  canImport: true,
 };
 
 export const EXPERIENCE: ContentConfig = {
@@ -111,7 +114,7 @@ export const EXPERIENCE: ContentConfig = {
   singular: 'experience',
   description: 'Jobs and training shown in the Experience section of your website.',
   emptyHint:
-    'No experience is saved yet, so the website shows its built-in entries. Add your own here, or run node scripts/seedContent.js in the server folder to load them and then edit them.',
+    'No experience is saved here yet, so the website still shows its built-in entries. Load them below to edit them, or add your own.',
   fields: [
     { key: 'role', label: 'Role', type: 'text', required: true, half: true },
     { key: 'company', label: 'Company or school', type: 'text', required: true, half: true },
@@ -142,6 +145,7 @@ export const EXPERIENCE: ContentConfig = {
     sortOrder: '0',
     isPublished: true,
   },
+  canImport: true,
 };
 
 export const TESTIMONIALS: ContentConfig = {

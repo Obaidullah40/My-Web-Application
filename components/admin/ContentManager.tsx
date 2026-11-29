@@ -48,6 +48,7 @@ export default function ContentManager({ config }: { config: ContentConfig }) {
   const [editing, setEditing] = useState<'new' | Item | null>(null);
   const [values, setValues] = useState<Values>({});
   const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   const load = useCallback(async () => {
     setError('');
@@ -100,6 +101,20 @@ export default function ContentManager({ config }: { config: ContentConfig }) {
       setError(err instanceof ApiError ? err.message : 'Could not save. Please try again.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  // Copies what the website shows today into the database, so it can be edited here.
+  async function handleImport() {
+    setError('');
+    setImporting(true);
+    try {
+      await api(`${config.endpoint}/import-defaults`, { method: 'POST' });
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load the website content');
+    } finally {
+      setImporting(false);
     }
   }
 
@@ -245,7 +260,19 @@ export default function ContentManager({ config }: { config: ContentConfig }) {
       )}
 
       {!loading && items.length === 0 && !error && (
-        <p className="mt-4 max-w-2xl rounded bg-yellow-50 px-3 py-2 text-sm text-yellow-900">{config.emptyHint}</p>
+        <div className="mt-4 max-w-2xl rounded bg-yellow-50 px-3 py-3 text-sm text-yellow-900">
+          <p>{config.emptyHint}</p>
+          {config.canImport && (
+            <button
+              type="button"
+              onClick={handleImport}
+              disabled={importing}
+              className="mt-3 rounded bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+            >
+              {importing ? 'Loading...' : `Load the website's current ${config.title.toLowerCase()}`}
+            </button>
+          )}
+        </div>
       )}
 
       <div className="mt-4 overflow-x-auto rounded-lg border border-gray-200 bg-white">

@@ -10,6 +10,7 @@ export default function PortfolioPage() {
   const [projects, setProjects] = useState<PortfolioProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [importing, setImporting] = useState(false);
 
   const load = useCallback(async () => {
     setError('');
@@ -26,6 +27,20 @@ export default function PortfolioPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Copies the projects the website shows today into the database, so they can be edited here.
+  async function handleImport() {
+    setError('');
+    setImporting(true);
+    try {
+      await api('/portfolio-projects/import-defaults', { method: 'POST' });
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load the website projects');
+    } finally {
+      setImporting(false);
+    }
+  }
 
   async function handleDelete(project: PortfolioProject) {
     if (!window.confirm(`Delete ${project.title} from your website? This cannot be undone.`)) return;
@@ -56,10 +71,20 @@ export default function PortfolioPage() {
       )}
 
       {!loading && projects.length === 0 && !error && (
-        <p className="mt-4 max-w-2xl rounded bg-yellow-50 px-3 py-2 text-sm text-yellow-900">
-          No project is saved yet, so the website shows its built-in projects. Add your own here, or run{' '}
-          <code>node scripts/seedPortfolioProjects.js</code> in the server folder to load them and then edit them.
-        </p>
+        <div className="mt-4 max-w-2xl rounded bg-yellow-50 px-3 py-3 text-sm text-yellow-900">
+          <p>
+            No project is saved here yet, so the website still shows its built-in projects. Load them below to edit them
+            and add screenshots, or add your own.
+          </p>
+          <button
+            type="button"
+            onClick={handleImport}
+            disabled={importing}
+            className="mt-3 rounded bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+          >
+            {importing ? 'Loading...' : "Load the website's current projects"}
+          </button>
+        </div>
       )}
 
       <div className="mt-4 overflow-x-auto rounded-lg border border-gray-200 bg-white">
