@@ -30,7 +30,13 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     if (res.status === 401 && !path.startsWith('/auth/') && typeof window !== 'undefined') {
       window.location.href = '/admin/login';
     }
-    throw new ApiError(data.message || 'Something went wrong', res.status);
+    // No message from the API usually means it crashed or could not be reached through the
+    // /api proxy (wrong BACKEND_URL, server not running). Show the status so it can be traced.
+    const fallback =
+      res.status >= 500
+        ? `The server is not responding (error ${res.status}). Open /api/health on this website to see why.`
+        : `Something went wrong (error ${res.status})`;
+    throw new ApiError(data.message || fallback, res.status);
   }
 
   return data as T;
