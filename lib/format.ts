@@ -1,3 +1,6 @@
+// All dates are shown in Bangladesh time, whatever the computer's own time zone.
+export const TIME_ZONE = 'Asia/Dhaka';
+
 // "2026-07-02T00:00:00.000Z" -> "02 Jul 2026"
 export function formatDate(value?: string | null): string {
   if (!value) return '—';
@@ -5,7 +8,14 @@ export function formatDate(value?: string | null): string {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
+    timeZone: TIME_ZONE,
   });
+}
+
+// Today's date in Bangladesh as "YYYY-MM-DD", for date inputs.
+// (toISOString() would give the UTC date, which is yesterday between 00:00 and 06:00 in Dhaka.)
+export function todayInput(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(new Date());
 }
 
 // 25200 -> "BDT 25,200"

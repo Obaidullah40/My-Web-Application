@@ -17,6 +17,7 @@ export const siteContent: SiteContent = {
     phone: '+880 1838 113030',
     whatsapp: '8801838113030',
     resumeUrl: '/Resume.pdf',
+    photo: '/profile.webp',
     socials: [
       { label: 'GitHub', href: 'https://github.com/Obaidullah40' },
       { label: 'LinkedIn', href: 'https://linkedin.com/in/obaidullah30' },

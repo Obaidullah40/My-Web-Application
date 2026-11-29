@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, todayInput } from '@/lib/format';
 import type { Invoice, InvoiceListResponse, InvoicePayload, ItemType } from '@/types/invoice';
 import type { Client, ClientListResponse } from '@/types/client';
 import type { ProjectListItem, ProjectListResponse } from '@/types/project';
@@ -42,7 +42,7 @@ const TYPE_LABEL: Record<ItemType, string> = {
 };
 
 const toDateInput = (value?: string | null) => (value ? value.slice(0, 10) : '');
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayInput;
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const num = (text: string) => {
   const n = Number(text);
@@ -119,6 +119,8 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
 
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  // Blocks a second click before the button has had time to turn grey.
+  const savingRef = useRef(false);
 
   useEffect(() => {
     api<ClientListResponse>('/clients?limit=100')
@@ -278,6 +280,8 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
   const total = round2(subtotal - discountAmount + num(additionalCharge) + num(tax));
 
   async function submit(status?: 'draft' | 'sent') {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setError('');
     setSaving(true);
     try {
@@ -314,6 +318,7 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
       });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save. Please try again.');
+      savingRef.current = false;
       setSaving(false);
     }
   }

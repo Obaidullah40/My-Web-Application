@@ -62,9 +62,16 @@ export default function Header({ name, nav }: Props) {
   return (
     <header className="sticky top-0 z-50 border-b border-site-border/60 bg-site-bg/80 backdrop-blur">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
-        <Link href="/" className="text-lg font-bold tracking-tight">
-          {name}
-          <span className="text-site-accent">.dev</span>
+        <Link href="/" className="flex items-center gap-2.5 text-lg font-bold tracking-tight">
+          {/* The logo's "M" is dark, so the dark theme uses a light copy */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-mark.png" alt="" width={32} height={32} className="h-8 w-8 dark:hidden" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-mark-light.png" alt="" width={32} height={32} className="hidden h-8 w-8 dark:block" />
+          <span>
+            {name}
+            <span className="text-site-accent">.dev</span>
+          </span>
         </Link>
 
         <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
