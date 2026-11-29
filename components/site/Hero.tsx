@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import Icon from '@/components/site/Icons';
 import TechMarquee from '@/components/site/TechMarquee';
@@ -109,17 +110,38 @@ export default function Hero({ profile, techs }: { profile: Profile; techs: stri
               </span>
             ))}
 
-            <div className="overflow-hidden rounded-2xl border border-site-border bg-site-surface shadow-glow">
-              <div className="flex items-center gap-2 border-b border-site-border bg-site-surface2 px-4 py-3">
-                <span className="h-3 w-3 rounded-full bg-red-400" />
-                <span className="h-3 w-3 rounded-full bg-yellow-400" />
-                <span className="h-3 w-3 rounded-full bg-green-400" />
-                <span className="ml-3 font-mono text-xs text-site-muted">obaidullah.tsx</span>
+            {profile.photo ? (
+              // Portrait in a soft gradient frame (the code card is shown when there is no photo)
+              <div className="relative mx-auto w-full max-w-sm sm:max-w-md">
+                <div
+                  aria-hidden="true"
+                  className="absolute -inset-3 rounded-[2.25rem] bg-gradient-to-br from-site-accent/40 via-transparent to-site-accent2/40 blur-xl"
+                />
+                <div className="relative overflow-hidden rounded-[2rem] border border-site-border bg-site-surface p-2 shadow-glow">
+                  <Image
+                    src={profile.photo}
+                    alt={`Portrait of ${profile.fullName}`}
+                    width={800}
+                    height={800}
+                    priority
+                    sizes="(min-width: 1024px) 448px, (min-width: 640px) 448px, 90vw"
+                    className="aspect-square w-full rounded-[1.6rem] object-cover"
+                  />
+                </div>
               </div>
-              <pre className="overflow-x-auto p-5 font-mono text-sm leading-relaxed">
-                <code>{code}</code>
-              </pre>
-            </div>
+            ) : (
+              <div className="overflow-hidden rounded-2xl border border-site-border bg-site-surface shadow-glow">
+                <div className="flex items-center gap-2 border-b border-site-border bg-site-surface2 px-4 py-3">
+                  <span className="h-3 w-3 rounded-full bg-red-400" />
+                  <span className="h-3 w-3 rounded-full bg-yellow-400" />
+                  <span className="h-3 w-3 rounded-full bg-green-400" />
+                  <span className="ml-3 font-mono text-xs text-site-muted">obaidullah.tsx</span>
+                </div>
+                <pre className="overflow-x-auto p-5 font-mono text-sm leading-relaxed">
+                  <code>{code}</code>
+                </pre>
+              </div>
+            )}
           </div>
         </div>
       </div>

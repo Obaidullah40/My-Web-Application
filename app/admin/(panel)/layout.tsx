@@ -32,7 +32,10 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    items: [{ href: '/admin/settings', label: 'Settings' }],
+    items: [
+      { href: '/admin/settings', label: 'Settings' },
+      { href: '/admin/account', label: 'Account' },
+    ],
   },
 ];
 
@@ -44,7 +47,11 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-gray-50 md:flex">
       <aside className="border-b border-gray-200 bg-white md:min-h-screen md:w-56 md:border-b-0 md:border-r">
         <div className="px-4 py-3">
-          <p className="text-lg font-semibold">DevLedger</p>
+          <p className="flex items-center gap-2 text-lg font-semibold">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo-mark.png" alt="" width={24} height={24} className="h-6 w-6" />
+            DevLedger
+          </p>
           <p className="text-xs text-gray-500">{user.name}</p>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-col md:pb-0">

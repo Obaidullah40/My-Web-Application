@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ApiError } from '@/lib/api';
-import { formatMoney, labelize } from '@/lib/format';
+import { formatMoney, labelize, todayInput } from '@/lib/format';
 import { PAYMENT_METHODS } from '@/types/payment';
 import type { PaymentMethod, PaymentPayload } from '@/types/payment';
 
@@ -17,7 +17,7 @@ interface Props {
 }
 
 const INPUT = 'w-full rounded border border-gray-300 px-3 py-2 text-sm';
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayInput;
 
 export default function PaymentForm({ mode, invoice, initial, onSubmit, onCancel }: Props) {
   const [amount, setAmount] = useState(invoice ? String(invoice.balanceDue) : '');
@@ -27,9 +27,13 @@ export default function PaymentForm({ mode, invoice, initial, onSubmit, onCancel
   const [note, setNote] = useState(initial?.note ?? '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  // Blocks a second click before the button has had time to turn grey (no double payment).
+  const savingRef = useRef(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (savingRef.current) return;
+    savingRef.current = true;
     setError('');
     setSaving(true);
     try {
@@ -47,6 +51,7 @@ export default function PaymentForm({ mode, invoice, initial, onSubmit, onCancel
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save. Please try again.');
+      savingRef.current = false;
       setSaving(false);
     }
   }
