@@ -1,4 +1,6 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+// Always this website's own address. Next.js forwards /api to the Express server (next.config.js),
+// so the login cookie is set on this domain and the browser sends it back.
+const API_URL = '/api';
 
 export class ApiError extends Error {
   status: number;

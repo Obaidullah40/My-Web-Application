@@ -92,7 +92,8 @@ export default function InvoiceDetailPage() {
     );
   }
 
-  const { invoice, client, project, payments, totalPaid, balanceDue, status, permissions } = data;
+  const { invoice, client, projects, payments, totalPaid, balanceDue, status, permissions } = data;
+  const projectName = (id?: string) => projects.find((p) => p._id === id)?.name;
   const money = (amount: number) => formatMoney(amount, invoice.currency);
   const canAddPayment = status !== 'draft' && status !== 'cancelled' && balanceDue > 0;
 
@@ -202,11 +203,15 @@ export default function InvoiceDetailPage() {
           )}
         </div>
         <div>
-          <p className="text-xs uppercase text-gray-500">Project</p>
-          {project ? (
-            <Link href={`/admin/projects/${project._id}`} className="font-medium underline">
-              {project.name}
-            </Link>
+          <p className="text-xs uppercase text-gray-500">{projects.length > 1 ? 'Projects' : 'Project'}</p>
+          {projects.length > 0 ? (
+            projects.map((project) => (
+              <p key={project._id}>
+                <Link href={`/admin/projects/${project._id}`} className="font-medium underline">
+                  {project.name}
+                </Link>
+              </p>
+            ))
           ) : (
             <p>—</p>
           )}
@@ -230,10 +235,18 @@ export default function InvoiceDetailPage() {
                 <tr key={index} className="border-b border-gray-100 last:border-0">
                   <td className={TD}>
                     {item.description}
+                    {item.details ? (
+                      <p className="whitespace-pre-line text-xs text-gray-600">{item.details}</p>
+                    ) : null}
                     {item.usdAmount ? (
                       <p className="text-xs text-gray-500">
-                        {formatMoney(item.usdAmount, 'USD')} x {item.exchangeRate} {invoice.currency} per USD
+                        {formatMoney(item.usdAmount, 'USD')}
+                        {item.extraChargeUsd ? ` + ${formatMoney(item.extraChargeUsd, 'USD')} charge` : ''} x{' '}
+                        {item.exchangeRate} {invoice.currency} per USD
                       </p>
+                    ) : null}
+                    {projects.length > 1 && projectName(item.projectId) ? (
+                      <p className="text-xs text-gray-500">Project: {projectName(item.projectId)}</p>
                     ) : null}
                   </td>
                   <td className={`${TD} text-right`}>{item.quantity}</td>
@@ -252,7 +265,9 @@ export default function InvoiceDetailPage() {
           </p>
           {invoice.discount > 0 && (
             <p className="flex justify-between">
-              <span>Discount</span>
+              <span>
+                Discount{invoice.discountPercent ? ` (${invoice.discountPercent}% of project price)` : ''}
+              </span>
               <span>- {money(invoice.discount)}</span>
             </p>
           )}

@@ -14,6 +14,11 @@ const COLORS: Record<string, string> = {
   on_hold: 'bg-yellow-100 text-yellow-800',
   overdue: 'bg-red-100 text-red-800',
   cancelled: 'bg-red-100 text-red-800',
+  new: 'bg-blue-100 text-blue-800',
+  contacted: 'bg-yellow-100 text-yellow-800',
+  in_discussion: 'bg-indigo-100 text-indigo-800',
+  converted: 'bg-green-100 text-green-800',
+  closed: 'bg-gray-100 text-gray-700',
 };
 
 export default function StatusBadge({ status }: { status: string }) {

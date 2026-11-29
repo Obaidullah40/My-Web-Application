@@ -168,12 +168,13 @@ export default function ProjectDetailPage() {
               <th className={TH}>Paid</th>
               <th className={TH}>Balance</th>
               <th className={TH}>Status</th>
+              <th className={TH}>This project</th>
             </tr>
           </thead>
           <tbody>
             {invoices.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-gray-500">
+                <td colSpan={7} className="px-4 py-6 text-center text-gray-500">
                   No invoices yet.
                 </td>
               </tr>
@@ -187,6 +188,12 @@ export default function ProjectDetailPage() {
                 <td className={TD}>{formatMoney(invoice.balanceDue, invoice.currency)}</td>
                 <td className={TD}>
                   <StatusBadge status={invoice.status} />
+                </td>
+                <td className={TD}>
+                  {formatMoney(invoice.projectAmount ?? invoice.total, invoice.currency)}
+                  {invoice.projectName.includes(',') && (
+                    <p className="text-xs text-gray-500">Shared: {invoice.projectName}</p>
+                  )}
                 </td>
               </tr>
             ))}

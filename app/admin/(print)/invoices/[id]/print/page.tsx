@@ -78,7 +78,8 @@ export default function InvoicePrintPage() {
     return <p className="p-6 text-gray-500">Loading...</p>;
   }
 
-  const { invoice, client, project, totalPaid, balanceDue, status } = data;
+  const { invoice, client, projects, totalPaid, balanceDue, status } = data;
+  const projectName = (id?: string) => projects.find((p) => p._id === id)?.name;
   const money = (amount: number) => formatMoney(amount, invoice.currency);
 
   const brand = /^#[0-9a-fA-F]{6}$/.test(settings.brandColor) ? settings.brandColor : DEFAULT_BRAND;
@@ -132,7 +133,7 @@ export default function InvoicePrintPage() {
       </div>
 
       <div className="overflow-x-auto px-2 pb-8 print:overflow-visible print:p-0">
-        <article className="relative mx-auto min-h-[297mm] w-[210mm] bg-white p-[15mm] text-sm text-gray-900 shadow print:m-0 print:shadow-none">
+        <article className="relative mx-auto flex min-h-[297mm] w-[210mm] flex-col bg-white px-[15mm] text-sm text-gray-900 shadow print:m-0 print:shadow-none">
           {/* Faint logo in the middle of the page (repeats on every printed page) */}
           {settings.logo && (
             <div
@@ -140,22 +141,22 @@ export default function InvoicePrintPage() {
               className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center print:fixed"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={settings.logo} alt="" className="w-[110mm] opacity-[0.07]" />
+              <img src={settings.logo} alt="" className="w-[150mm] opacity-[0.13]" />
             </div>
           )}
 
-          <div className="relative z-10 flex min-h-[267mm] flex-col">
+          <div className="relative z-10 flex flex-1 flex-col">
             {/* Header band */}
             <header
-              className="-mx-[15mm] -mt-[15mm] flex items-center justify-between gap-6 px-[15mm] py-6 text-white"
+              className="-mx-[15mm] flex items-center justify-between gap-6 px-[15mm] py-6 text-white"
               style={{ background: brand, ...PRINT_COLORS }}
             >
               <div className="flex items-center gap-4">
                 {settings.logo && (
-                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-white p-1.5">
+                  <>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={settings.logo} alt="Logo" className="max-h-full max-w-full object-contain" />
-                  </div>
+                    <img src={settings.logo} alt="Logo" className="h-[20mm] w-auto max-w-[50mm] shrink-0 object-contain" />
+                  </>
                 )}
                 <div>
                   {settings.businessName && <h1 className="text-xl font-bold">{settings.businessName}</h1>}
@@ -172,8 +173,29 @@ export default function InvoicePrintPage() {
               </div>
             </header>
 
-            {/* Dates and status */}
-            <section className="mt-5 flex items-end justify-between gap-4">
+            {/* Page gaps: the empty top row repeats at the top of every printed page, and the bottom row at
+                the bottom, so text never touches the edge of page 2 and later pages. */}
+            <div className="flex-1">
+              <table className="w-full">
+                <thead>
+                  <tr>
+                    <td className="p-0">
+                      <div className="h-[10mm]" />
+                    </td>
+                  </tr>
+                </thead>
+                <tfoot>
+                  <tr>
+                    <td className="p-0">
+                      <div className="h-[10mm]" />
+                    </td>
+                  </tr>
+                </tfoot>
+                <tbody>
+<tr>
+<td className="p-0">
+{/* Dates and status */}
+            <section className="flex items-end justify-between gap-4">
               <div className="flex gap-8 text-xs">
                 <div>
                   <p className="font-semibold uppercase text-gray-500">Issue date</p>
@@ -191,8 +213,11 @@ export default function InvoicePrintPage() {
                 {STATUS_TEXT[status] || labelize(status).toUpperCase()}
               </p>
             </section>
-
-            {/* Bill to / project */}
+</td>
+</tr>
+<tr>
+<td className="p-0">
+{/* Bill to / project */}
             <section className="mt-5 grid grid-cols-2 gap-4">
               <div className="rounded-lg p-4" style={{ background: tint, ...PRINT_COLORS }}>
                 <p className="text-xs font-semibold uppercase" style={{ color: brand }}>
@@ -214,11 +239,22 @@ export default function InvoicePrintPage() {
                 <p className="text-xs font-semibold uppercase" style={{ color: brand }}>
                   Project
                 </p>
-                <p className="mt-1 font-semibold">{project ? project.name : '—'}</p>
+                {projects.length > 0 ? (
+                  projects.map((project) => (
+                    <p key={project._id} className="mt-1 font-semibold">
+                      {project.name}
+                    </p>
+                  ))
+                ) : (
+                  <p className="mt-1">—</p>
+                )}
               </div>
             </section>
-
-            {/* Items */}
+</td>
+</tr>
+<tr>
+<td className="p-0">
+{/* Items */}
             <table className="mt-6 w-full text-left">
               <thead>
                 <tr className="text-xs uppercase text-white" style={{ background: brand, ...PRINT_COLORS }}>
@@ -237,10 +273,18 @@ export default function InvoicePrintPage() {
                   >
                     <td className="px-3 py-2">
                       {item.description}
+                      {item.details ? (
+                        <p className="whitespace-pre-line text-[11px] text-gray-600">{item.details}</p>
+                      ) : null}
                       {item.usdAmount ? (
                         <p className="text-[10px] text-gray-500">
-                          {formatMoney(item.usdAmount, 'USD')} @ {item.exchangeRate} {invoice.currency} per USD
+                          {formatMoney(item.usdAmount, 'USD')}
+                          {item.extraChargeUsd ? ` + ${formatMoney(item.extraChargeUsd, 'USD')} charge` : ''} @{' '}
+                          {item.exchangeRate} {invoice.currency} per USD
                         </p>
+                      ) : null}
+                      {projects.length > 1 && projectName(item.projectId) ? (
+                        <p className="text-[10px] text-gray-500">Project: {projectName(item.projectId)}</p>
                       ) : null}
                     </td>
                     <td className="px-3 py-2 text-right">{item.quantity}</td>
@@ -250,8 +294,11 @@ export default function InvoicePrintPage() {
                 ))}
               </tbody>
             </table>
-
-            {/* Totals */}
+</td>
+</tr>
+<tr>
+<td className="p-0">
+{/* Totals */}
             <section className="mt-4 ml-auto w-72 space-y-1 break-inside-avoid">
               <p className="flex justify-between px-3">
                 <span>Subtotal</span>
@@ -259,7 +306,9 @@ export default function InvoicePrintPage() {
               </p>
               {invoice.discount > 0 && (
                 <p className="flex justify-between px-3">
-                  <span>Discount</span>
+                  <span>
+                    Discount{invoice.discountPercent ? ` (${invoice.discountPercent}% of project price)` : ''}
+                  </span>
                   <span>- {money(invoice.discount)}</span>
                 </p>
               )}
@@ -283,8 +332,11 @@ export default function InvoicePrintPage() {
                 <span>{money(invoice.total)}</span>
               </p>
             </section>
-
-            {/* Payments */}
+</td>
+</tr>
+<tr>
+<td className="p-0">
+{/* Payments */}
             <section className="mt-6 break-inside-avoid">
               <h3 className="mb-2 text-xs font-semibold uppercase" style={{ color: brand }}>
                 Payment history
@@ -330,8 +382,11 @@ export default function InvoicePrintPage() {
                 </p>
               </div>
             </section>
-
-            {/* Instructions, terms, notes */}
+</td>
+</tr>
+<tr>
+<td className="p-0">
+{/* Instructions, terms, notes */}
             {(settings.paymentInstructions || invoice.terms || invoice.notes) && (
               <section className="mt-6 space-y-3 break-inside-avoid text-xs">
                 {settings.paymentInstructions && (
@@ -360,9 +415,14 @@ export default function InvoicePrintPage() {
                 )}
               </section>
             )}
+</td>
+</tr>
+                </tbody>
+              </table>
+            </div>
 
             {/* Footer band, always at the bottom of the page */}
-            <footer className="-mx-[15mm] -mb-[15mm] mt-auto break-inside-avoid pt-8">
+            <footer className="-mx-[15mm] mt-auto break-inside-avoid pt-6">
               <p className="pb-2 text-center text-xs font-medium" style={{ color: brand }}>
                 {settings.footerText || 'Thank you for your business.'}
               </p>

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
-import type { Invoice, InvoiceListResponse, InvoicePayload } from '@/types/invoice';
+import type { Invoice, InvoiceListResponse, InvoicePayload, ItemType } from '@/types/invoice';
 import type { Client, ClientListResponse } from '@/types/client';
 import type { ProjectListItem, ProjectListResponse } from '@/types/project';
 
@@ -16,19 +16,30 @@ interface Props {
   onSubmit: (payload: InvoicePayload) => Promise<void>;
 }
 
-// project: added automatically from the project price | service: extra service | custom: typed by hand
 interface ItemRow {
-  kind: 'project' | 'service' | 'custom';
+  type: ItemType; // project: the project price | domain | hosting | other
+  projectId: string; // which project the item belongs to ('' = the main project)
   description: string;
+  details: string; // shown under the description on the invoice (for a project: its technologies)
   quantity: string;
   rate: string; // taka price per unit (when not priced in dollars)
   inUsd: boolean;
   usdAmount: string; // dollar price per unit
   exchangeRate: string; // taka for 1 dollar
+  hasCharge: boolean; // domain only: has an extra charge in dollars
+  chargeUsd: string; // the extra charge in dollars, per unit
 }
+
+type DiscountMode = 'none' | 'percent' | 'fixed';
 
 const INPUT = 'w-full rounded border border-gray-300 px-3 py-2 text-sm';
 const SMALL_BUTTON = 'rounded border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50';
+const TYPE_LABEL: Record<ItemType, string> = {
+  project: 'Project (website or app)',
+  domain: 'Domain',
+  hosting: 'Hosting',
+  other: 'Other service',
+};
 
 const toDateInput = (value?: string | null) => (value ? value.slice(0, 10) : '');
 const today = () => new Date().toISOString().slice(0, 10);
@@ -38,47 +49,69 @@ const num = (text: string) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-const emptyRow = (kind: ItemRow['kind'] = 'custom'): ItemRow => ({
-  kind,
+const emptyRow = (type: ItemType = 'other'): ItemRow => ({
+  type,
+  projectId: '',
   description: '',
+  details: '',
   quantity: '1',
   rate: '',
   inUsd: false,
   usdAmount: '',
   exchangeRate: '',
+  hasCharge: false,
+  chargeUsd: '',
 });
 
-const isBlank = (row: ItemRow) => row.kind === 'custom' && !row.description && !row.rate && !row.inUsd;
+const isBlank = (row: ItemRow) => row.type === 'other' && !row.description && !row.rate && !row.inUsd;
 
-// Taka price of one unit of an item
-const rowRate = (row: ItemRow) => (row.inUsd ? round2(num(row.usdAmount) * num(row.exchangeRate)) : num(row.rate));
+// Taka price of one unit of an item (dollar price + extra charge) x exchange rate
+const rowRate = (row: ItemRow) =>
+  row.inUsd
+    ? round2((num(row.usdAmount) + (row.type === 'domain' && row.hasCharge ? num(row.chargeUsd) : 0)) * num(row.exchangeRate))
+    : num(row.rate);
+
+const rowAmount = (row: ItemRow) => round2(num(row.quantity) * rowRate(row));
 
 export default function InvoiceForm({ mode, initial, lockParties = false, cancelHref, onSubmit }: Props) {
   const [clients, setClients] = useState<Client[]>([]);
   const [projects, setProjects] = useState<ProjectListItem[]>([]);
-  const [projectInvoices, setProjectInvoices] = useState<{ count: number; total: number; currency: string } | null>(
-    null
-  );
+  const [projectWarnings, setProjectWarnings] = useState<string[]>([]);
 
   const [clientId, setClientId] = useState(initial?.clientId ?? '');
-  const [projectId, setProjectId] = useState(initial?.projectId ?? '');
+  const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>(
+    initial ? (initial.projectIds && initial.projectIds.length > 0 ? initial.projectIds : [initial.projectId]) : []
+  );
   const [issueDate, setIssueDate] = useState(initial ? toDateInput(initial.issueDate) : today());
   const [dueDate, setDueDate] = useState(toDateInput(initial?.dueDate));
   const [currency, setCurrency] = useState(initial?.currency ?? 'BDT');
   const [items, setItems] = useState<ItemRow[]>(
     initial && initial.items.length > 0
       ? initial.items.map((i) => ({
-          kind: 'custom' as const,
+          type: i.itemType ?? 'other',
+          projectId: i.projectId ?? '',
           description: i.description,
+          details: i.details ?? '',
           quantity: String(i.quantity),
           rate: String(i.rate),
           inUsd: Boolean(i.usdAmount),
           usdAmount: i.usdAmount ? String(i.usdAmount) : '',
           exchangeRate: i.exchangeRate ? String(i.exchangeRate) : '',
+          hasCharge: Boolean(i.extraChargeUsd),
+          chargeUsd: i.extraChargeUsd ? String(i.extraChargeUsd) : '',
         }))
       : [emptyRow()]
   );
-  const [discount, setDiscount] = useState(initial ? String(initial.discount) : '');
+
+  const [discountMode, setDiscountMode] = useState<DiscountMode>(
+    initial && (initial.discountPercent ?? 0) > 0 ? 'percent' : initial && initial.discount > 0 ? 'fixed' : 'none'
+  );
+  const [discountPercent, setDiscountPercent] = useState(
+    initial && (initial.discountPercent ?? 0) > 0 ? String(initial.discountPercent) : ''
+  );
+  const [discount, setDiscount] = useState(
+    initial && (initial.discountPercent ?? 0) === 0 && initial.discount > 0 ? String(initial.discount) : ''
+  );
   const [additionalCharge, setAdditionalCharge] = useState(initial ? String(initial.additionalCharge) : '');
   const [tax, setTax] = useState(initial ? String(initial.tax) : '');
   const [notes, setNotes] = useState(initial?.notes ?? '');
@@ -104,51 +137,82 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load projects'));
   }, [clientId]);
 
-  // When creating, warn if this project was already invoiced (to avoid billing it twice).
+  // When creating, warn if a chosen project was already invoiced (to avoid billing it twice).
+  const selectedKey = selectedProjectIds.join(',');
   useEffect(() => {
-    if (mode !== 'create' || !projectId) {
-      setProjectInvoices(null);
+    if (mode !== 'create' || selectedProjectIds.length === 0) {
+      setProjectWarnings([]);
       return;
     }
-    api<InvoiceListResponse>(`/invoices?projectId=${projectId}&limit=100`)
-      .then((res) => {
-        const active = res.data.filter((i) => i.status !== 'cancelled');
-        setProjectInvoices(
-          active.length > 0
-            ? { count: active.length, total: active.reduce((sum, i) => sum + i.total, 0), currency: active[0].currency }
-            : null
+    Promise.all(
+      selectedProjectIds.map((id) =>
+        api<InvoiceListResponse>(`/invoices?projectId=${id}&limit=100`).then((res) => ({
+          id,
+          active: res.data.filter((i) => i.status !== 'cancelled'),
+        }))
+      )
+    )
+      .then((results) => {
+        setProjectWarnings(
+          results
+            .filter((r) => r.active.length > 0)
+            .map((r) => {
+              const name = projects.find((p) => p._id === r.id)?.name ?? 'A selected project';
+              const total = r.active.reduce((sum, i) => sum + i.total, 0);
+              return `${name} already has ${r.active.length} invoice(s) totalling ${formatMoney(total, r.active[0].currency)}.`;
+            })
         );
       })
-      .catch(() => setProjectInvoices(null));
-  }, [mode, projectId]);
-
-  // Remove the project line (and keep at least one row).
-  function withoutProjectRow(rows: ItemRow[]) {
-    const rest = rows.filter((row) => row.kind !== 'project');
-    return rest.length > 0 ? rest : [emptyRow()];
-  }
+      .catch(() => setProjectWarnings([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, selectedKey]);
 
   function handleClientChange(newClientId: string) {
     setClientId(newClientId);
-    setProjectId('');
-    if (mode === 'create') setItems((prev) => withoutProjectRow(prev));
+    setSelectedProjectIds([]);
+    if (mode === 'create') {
+      setItems((prev) => {
+        const rest = prev.filter((row) => row.type !== 'project');
+        return rest.length > 0 ? rest : [emptyRow()];
+      });
+    }
   }
 
-  // Choosing a project adds its price as the first invoice item.
-  function handleProjectChange(newProjectId: string) {
-    setProjectId(newProjectId);
-    if (mode !== 'create') return;
+  // Ticking a project adds its price as an invoice item. Unticking removes that item.
+  function toggleProject(project: ProjectListItem) {
+    const isSelected = selectedProjectIds.includes(project._id);
 
-    const project = projects.find((p) => p._id === newProjectId);
+    if (isSelected) {
+      setSelectedProjectIds((prev) => prev.filter((id) => id !== project._id));
+      setItems((prev) => {
+        // the project price item of this project goes away; other items of it move to the main project
+        const rest = prev
+          .filter((row) => !(row.type === 'project' && row.projectId === project._id))
+          .map((row) => (row.projectId === project._id ? { ...row, projectId: '' } : row));
+        return rest.length > 0 ? rest : [emptyRow()];
+      });
+      return;
+    }
+
+    setSelectedProjectIds((prev) => [...prev, project._id]);
     setItems((prev) => {
-      if (!project) return withoutProjectRow(prev);
       const projectRow: ItemRow = {
         ...emptyRow('project'),
+        projectId: project._id,
         description: project.name,
+        // the technologies used in the project, shown under its name on the invoice
+        details:
+          project.technologies && project.technologies.length > 0
+            ? `Technologies: ${project.technologies.join(', ')}`
+            : '',
         rate: project.budget > 0 ? String(project.budget) : '',
       };
-      const others = prev.filter((row) => row.kind !== 'project' && !isBlank(row));
-      return [projectRow, ...others];
+      const kept = prev.filter((row) => !isBlank(row));
+      let lastProject = -1;
+      kept.forEach((row, index) => {
+        if (row.type === 'project') lastProject = index;
+      });
+      return [...kept.slice(0, lastProject + 1), projectRow, ...kept.slice(lastProject + 1)];
     });
   }
 
@@ -169,15 +233,32 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
     );
   }
 
+  function changeType(index: number, type: ItemType) {
+    setItems((prev) =>
+      prev.map((row, i) => {
+        if (i !== index) return row;
+        const dollarByDefault = (type === 'domain' || type === 'hosting') && !row.inUsd && !row.rate;
+        return {
+          ...row,
+          type,
+          inUsd: dollarByDefault ? true : row.inUsd,
+          exchangeRate: dollarByDefault ? row.exchangeRate || lastExchangeRate(prev) : row.exchangeRate,
+          hasCharge: type === 'domain' ? row.hasCharge : false,
+        };
+      })
+    );
+  }
+
   function addItem() {
     setItems((prev) => [...prev, emptyRow()]);
   }
 
   // Extra service such as a domain or hosting. Domain and hosting start in dollars.
-  function addService(description: string, inUsd: boolean) {
+  function addService(type: ItemType, description: string) {
+    const inUsd = type === 'domain' || type === 'hosting';
     setItems((prev) => [
       ...prev.filter((row) => !isBlank(row)),
-      { ...emptyRow('service'), description, inUsd, exchangeRate: inUsd ? lastExchangeRate(prev) : '' },
+      { ...emptyRow(type), description, inUsd, exchangeRate: inUsd ? lastExchangeRate(prev) : '' },
     ]);
   }
 
@@ -186,8 +267,15 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
   }
 
   // On-screen preview only. The server always calculates the real total.
-  const subtotal = round2(items.reduce((sum, row) => sum + round2(num(row.quantity) * rowRate(row)), 0));
-  const total = round2(subtotal - num(discount) + num(additionalCharge) + num(tax));
+  const subtotal = round2(items.reduce((sum, row) => sum + rowAmount(row), 0));
+  const projectSubtotal = round2(items.filter((row) => row.type === 'project').reduce((sum, row) => sum + rowAmount(row), 0));
+  const discountAmount =
+    discountMode === 'percent'
+      ? round2((projectSubtotal * num(discountPercent)) / 100)
+      : discountMode === 'fixed'
+        ? num(discount)
+        : 0;
+  const total = round2(subtotal - discountAmount + num(additionalCharge) + num(tax));
 
   async function submit(status?: 'draft' | 'sent') {
     setError('');
@@ -195,21 +283,29 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
     try {
       await onSubmit({
         clientId,
-        projectId,
+        projectIds: selectedProjectIds,
         issueDate,
         dueDate,
         currency,
-        items: items.map((row) =>
-          row.inUsd
+        items: items.map((row) => {
+          const base = {
+            description: row.description,
+            details: row.details,
+            itemType: row.type,
+            projectId: row.projectId || selectedProjectIds[0],
+            quantity: Number(row.quantity),
+          };
+          return row.inUsd
             ? {
-                description: row.description,
-                quantity: Number(row.quantity),
+                ...base,
                 usdAmount: Number(row.usdAmount),
                 exchangeRate: Number(row.exchangeRate),
+                extraChargeUsd: row.type === 'domain' && row.hasCharge ? Number(row.chargeUsd) : undefined,
               }
-            : { description: row.description, quantity: Number(row.quantity), rate: Number(row.rate) }
-        ),
-        discount: discount === '' ? 0 : Number(discount),
+            : { ...base, rate: Number(row.rate) };
+        }),
+        discountPercent: discountMode === 'percent' ? Number(discountPercent) : 0,
+        discount: discountMode === 'fixed' ? Number(discount) : 0,
         additionalCharge: additionalCharge === '' ? 0 : Number(additionalCharge),
         tax: tax === '' ? 0 : Number(tax),
         notes,
@@ -224,10 +320,16 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (selectedProjectIds.length === 0) {
+      setError('Select at least one project');
+      return;
+    }
     submit(mode === 'create' ? 'draft' : undefined);
   }
 
-  const selectedProject = projects.find((p) => p._id === projectId);
+  const selectedProjects = selectedProjectIds
+    .map((id) => projects.find((p) => p._id === id))
+    .filter((p): p is ProjectListItem => Boolean(p));
 
   return (
     <form onSubmit={handleSubmit} className="max-w-3xl space-y-5 rounded-lg border border-gray-200 bg-white p-5">
@@ -237,77 +339,73 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
         </p>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="clientId" className="mb-1 block text-sm font-medium">
-            Client *
-          </label>
-          <select
-            id="clientId"
-            required
-            disabled={lockParties}
-            value={clientId}
-            onChange={(e) => handleClientChange(e.target.value)}
-            className={INPUT}
-          >
-            <option value="">Select a client</option>
-            {clients.map((client) => (
-              <option key={client._id} value={client._id}>
-                {client.name}
-                {client.company ? ` (${client.company})` : ''}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="projectId" className="mb-1 block text-sm font-medium">
-            Project *
-          </label>
-          <select
-            id="projectId"
-            required
-            disabled={lockParties || !clientId}
-            value={projectId}
-            onChange={(e) => handleProjectChange(e.target.value)}
-            className={INPUT}
-          >
-            <option value="">{clientId ? 'Select a project' : 'Select a client first'}</option>
-            {projects.map((project) => (
-              <option key={project._id} value={project._id}>
-                {project.name}
-              </option>
-            ))}
-          </select>
-          {clientId && projects.length === 0 && (
-            <p className="mt-1 text-xs text-gray-500">
-              This client has no projects.{' '}
-              <Link href="/admin/projects/new" className="underline">
-                Add a project first
-              </Link>
-              .
-            </p>
-          )}
-        </div>
+      <div>
+        <label htmlFor="clientId" className="mb-1 block text-sm font-medium">
+          Client *
+        </label>
+        <select
+          id="clientId"
+          required
+          disabled={lockParties}
+          value={clientId}
+          onChange={(e) => handleClientChange(e.target.value)}
+          className={INPUT}
+        >
+          <option value="">Select a client</option>
+          {clients.map((client) => (
+            <option key={client._id} value={client._id}>
+              {client.name}
+              {client.company ? ` (${client.company})` : ''}
+            </option>
+          ))}
+        </select>
       </div>
+
+      <fieldset disabled={lockParties || !clientId}>
+        <legend className="mb-1 text-sm font-medium">Projects * (tick one or more)</legend>
+        {!clientId && <p className="text-xs text-gray-500">Select a client first.</p>}
+        {clientId && projects.length === 0 && (
+          <p className="text-xs text-gray-500">
+            This client has no projects.{' '}
+            <Link href="/admin/projects/new" className="underline">
+              Add a project first
+            </Link>
+            .
+          </p>
+        )}
+        <div className="space-y-1">
+          {projects.map((project) => (
+            <label key={project._id} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={selectedProjectIds.includes(project._id)}
+                onChange={() => toggleProject(project)}
+              />
+              <span>
+                {project.name} <span className="text-gray-500">({formatMoney(project.budget, currency)})</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       {lockParties && (
         <p className="-mt-3 text-xs text-gray-500">
-          Client and project cannot be changed because this invoice already has payments.
+          Client and projects cannot be changed because this invoice already has payments.
         </p>
       )}
 
-      {mode === 'create' && selectedProject && (
+      {mode === 'create' && selectedProjects.length > 0 && (
         <p className="rounded bg-blue-50 px-3 py-2 text-sm text-blue-900">
-          The project price ({formatMoney(selectedProject.budget, currency)}) was added as the first item. You can
-          change it below.
+          The price of each ticked project was added as an invoice item from its budget. You can change the amounts
+          below.
         </p>
       )}
-      {mode === 'create' && projectInvoices && (
-        <p className="rounded bg-yellow-50 px-3 py-2 text-sm text-yellow-900">
-          This project already has {projectInvoices.count} invoice(s) totalling{' '}
-          {formatMoney(projectInvoices.total, projectInvoices.currency)}. Check the amounts so the project is not
-          billed twice.
-        </p>
-      )}
+      {mode === 'create' &&
+        projectWarnings.map((warning) => (
+          <p key={warning} className="rounded bg-yellow-50 px-3 py-2 text-sm text-yellow-900">
+            {warning} Check the amounts so it is not billed twice.
+          </p>
+        ))}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div>
@@ -355,13 +453,52 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
           {items.map((row, index) => (
             <div key={index} className="rounded border border-gray-200 p-3">
               <div className="grid grid-cols-12 items-center gap-2">
+                <select
+                  aria-label={`Item ${index + 1} type`}
+                  value={row.type}
+                  onChange={(e) => changeType(index, e.target.value as ItemType)}
+                  className={`${INPUT} col-span-12 sm:col-span-4`}
+                >
+                  {(Object.keys(TYPE_LABEL) as ItemType[]).map((type) => (
+                    <option key={type} value={type}>
+                      {TYPE_LABEL[type]}
+                    </option>
+                  ))}
+                </select>
+                {selectedProjects.length > 1 ? (
+                  <select
+                    aria-label={`Item ${index + 1} belongs to project`}
+                    value={row.projectId || selectedProjectIds[0]}
+                    onChange={(e) => updateItem(index, { projectId: e.target.value })}
+                    className={`${INPUT} col-span-12 sm:col-span-6`}
+                  >
+                    {selectedProjects.map((project) => (
+                      <option key={project._id} value={project._id}>
+                        For: {project.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="hidden sm:col-span-6 sm:block" />
+                )}
+                <button
+                  type="button"
+                  onClick={() => removeItem(index)}
+                  aria-label={`Remove item ${index + 1}`}
+                  className="col-span-12 text-right text-sm text-red-700 sm:col-span-2"
+                >
+                  Remove
+                </button>
+              </div>
+
+              <div className="mt-2 grid grid-cols-12 items-center gap-2">
                 <input
                   aria-label={`Item ${index + 1} description`}
                   required
                   placeholder="Description"
                   value={row.description}
                   onChange={(e) => updateItem(index, { description: e.target.value })}
-                  className={`${INPUT} col-span-12 sm:col-span-8`}
+                  className={`${INPUT} col-span-8 sm:col-span-9`}
                 />
                 <input
                   aria-label={`Item ${index + 1} quantity`}
@@ -372,24 +509,21 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
                   placeholder="Qty"
                   value={row.quantity}
                   onChange={(e) => updateItem(index, { quantity: e.target.value })}
-                  className={`${INPUT} col-span-8 sm:col-span-3`}
+                  className={`${INPUT} col-span-4 sm:col-span-3`}
                 />
-                <button
-                  type="button"
-                  onClick={() => removeItem(index)}
-                  aria-label={`Remove item ${index + 1}`}
-                  className="col-span-4 text-sm text-red-700 sm:col-span-1"
-                >
-                  Remove
-                </button>
               </div>
 
+              <input
+                aria-label={`Item ${index + 1} details`}
+                placeholder="Details shown under the description (optional), for example technologies"
+                maxLength={500}
+                value={row.details}
+                onChange={(e) => updateItem(index, { details: e.target.value })}
+                className={`${INPUT} mt-2`}
+              />
+
               <label className="mt-2 flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={row.inUsd}
-                  onChange={(e) => toggleUsd(index, e.target.checked)}
-                />
+                <input type="checkbox" checked={row.inUsd} onChange={(e) => toggleUsd(index, e.target.checked)} />
                 Price is in US dollars (convert to {currency})
               </label>
 
@@ -443,8 +577,36 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
                 )}
               </div>
 
+              {row.type === 'domain' && row.inUsd && (
+                <div className="mt-2">
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={row.hasCharge}
+                      onChange={(e) => updateItem(index, { hasCharge: e.target.checked })}
+                    />
+                    This domain has an extra charge
+                  </label>
+                  {row.hasCharge && (
+                    <div className="mt-2 max-w-xs">
+                      <label className="mb-1 block text-xs text-gray-600">Domain charge in USD (each)</label>
+                      <input
+                        aria-label={`Item ${index + 1} domain charge in USD`}
+                        required
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={row.chargeUsd}
+                        onChange={(e) => updateItem(index, { chargeUsd: e.target.value })}
+                        className={INPUT}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
               <p className="mt-2 text-right text-sm font-medium">
-                Amount: {formatMoney(round2(num(row.quantity) * rowRate(row)), currency)}
+                Amount: {formatMoney(rowAmount(row), currency)}
               </p>
             </div>
           ))}
@@ -454,33 +616,79 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
           <button type="button" onClick={addItem} className={SMALL_BUTTON}>
             Add item
           </button>
-          <button type="button" onClick={() => addService('Domain registration', true)} className={SMALL_BUTTON}>
+          <button type="button" onClick={() => addService('domain', 'Domain registration')} className={SMALL_BUTTON}>
             Add domain
           </button>
-          <button type="button" onClick={() => addService('Web hosting', true)} className={SMALL_BUTTON}>
+          <button type="button" onClick={() => addService('hosting', 'Web hosting')} className={SMALL_BUTTON}>
             Add hosting
           </button>
-          <button type="button" onClick={() => addService('', false)} className={SMALL_BUTTON}>
+          <button type="button" onClick={() => addService('other', '')} className={SMALL_BUTTON}>
             Add other service
           </button>
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label htmlFor="discount" className="mb-1 block text-sm font-medium">
+          <label htmlFor="discountMode" className="mb-1 block text-sm font-medium">
             Discount
           </label>
-          <input
-            id="discount"
-            type="number"
-            min="0"
-            step="any"
-            value={discount}
-            onChange={(e) => setDiscount(e.target.value)}
+          <select
+            id="discountMode"
+            value={discountMode}
+            onChange={(e) => setDiscountMode(e.target.value as DiscountMode)}
             className={INPUT}
-          />
+          >
+            <option value="none">No discount</option>
+            <option value="percent">Percentage (%) of the project price</option>
+            <option value="fixed">Fixed amount</option>
+          </select>
         </div>
+        {discountMode === 'percent' && (
+          <div>
+            <label htmlFor="discountPercent" className="mb-1 block text-sm font-medium">
+              Discount (%)
+            </label>
+            <input
+              id="discountPercent"
+              type="number"
+              required
+              min="0"
+              max="100"
+              step="any"
+              value={discountPercent}
+              onChange={(e) => setDiscountPercent(e.target.value)}
+              className={INPUT}
+            />
+          </div>
+        )}
+        {discountMode === 'fixed' && (
+          <div>
+            <label htmlFor="discount" className="mb-1 block text-sm font-medium">
+              Discount amount ({currency})
+            </label>
+            <input
+              id="discount"
+              type="number"
+              required
+              min="0"
+              step="any"
+              value={discount}
+              onChange={(e) => setDiscount(e.target.value)}
+              className={INPUT}
+            />
+          </div>
+        )}
+      </div>
+      {discountMode === 'percent' && (
+        <p className="-mt-3 text-xs text-gray-600">
+          The percentage applies only to the project price ({formatMoney(projectSubtotal, currency)}). Domain, hosting
+          and other items are not discounted.
+          {projectSubtotal === 0 && ' Add a project item first, or the discount cannot be calculated.'}
+        </p>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="additionalCharge" className="mb-1 block text-sm font-medium">
             Additional charge
@@ -516,6 +724,12 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
           <span>Subtotal</span>
           <span>{formatMoney(subtotal, currency)}</span>
         </p>
+        {discountAmount > 0 && (
+          <p className="mt-1 flex justify-between">
+            <span>Discount{discountMode === 'percent' ? ` (${discountPercent}% of project price)` : ''}</span>
+            <span>- {formatMoney(discountAmount, currency)}</span>
+          </p>
+        )}
         <p className="mt-1 flex justify-between font-semibold">
           <span>Estimated total</span>
           <span>{formatMoney(total, currency)}</span>
@@ -550,7 +764,13 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
             <button
               type="button"
               disabled={saving}
-              onClick={() => submit('sent')}
+              onClick={() => {
+                if (selectedProjectIds.length === 0) {
+                  setError('Select at least one project');
+                  return;
+                }
+                submit('sent');
+              }}
               className="rounded border border-gray-900 px-4 py-2 text-sm font-medium disabled:opacity-60"
             >
               Save and mark as sent

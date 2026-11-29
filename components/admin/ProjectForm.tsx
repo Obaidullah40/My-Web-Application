@@ -7,6 +7,7 @@ import { labelize } from '@/lib/format';
 import { PROJECT_STATUSES } from '@/types/project';
 import type { Project, ProjectPayload, ProjectStatus } from '@/types/project';
 import type { Client, ClientListResponse } from '@/types/client';
+import TechnologyPicker from '@/components/admin/TechnologyPicker';
 
 interface Props {
   initial?: Project;
@@ -33,7 +34,7 @@ export default function ProjectForm({ initial, clientLocked = false, submitLabel
   const [deadline, setDeadline] = useState(toDateInput(initial?.deadline));
   const [completionDate, setCompletionDate] = useState(toDateInput(initial?.completionDate));
   const [budget, setBudget] = useState(initial ? String(initial.budget) : '');
-  const [technologies, setTechnologies] = useState((initial?.technologies ?? []).join(', '));
+  const [technologies, setTechnologies] = useState<string[]>(initial?.technologies ?? []);
   const [notes, setNotes] = useState(initial?.notes ?? '');
 
   const [error, setError] = useState('');
@@ -65,7 +66,7 @@ export default function ProjectForm({ initial, clientLocked = false, submitLabel
         deadline,
         completionDate,
         budget: budget === '' ? 0 : Number(budget),
-        technologies: technologies.split(',').map((t) => t.trim()).filter(Boolean),
+        technologies,
         notes,
       });
     } catch (err) {
@@ -192,33 +193,24 @@ export default function ProjectForm({ initial, clientLocked = false, submitLabel
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="budget" className="mb-1 block text-sm font-medium">
-            Budget
-          </label>
-          <input
-            id="budget"
-            type="number"
-            min="0"
-            step="0.01"
-            value={budget}
-            onChange={(e) => setBudget(e.target.value)}
-            className={INPUT}
-          />
-        </div>
-        <div>
-          <label htmlFor="technologies" className="mb-1 block text-sm font-medium">
-            Technologies (separate with commas)
-          </label>
-          <input
-            id="technologies"
-            value={technologies}
-            onChange={(e) => setTechnologies(e.target.value)}
-            placeholder="Next.js, Node.js, MongoDB"
-            className={INPUT}
-          />
-        </div>
+      <div>
+        <label htmlFor="budget" className="mb-1 block text-sm font-medium">
+          Budget
+        </label>
+        <input
+          id="budget"
+          type="number"
+          min="0"
+          step="0.01"
+          value={budget}
+          onChange={(e) => setBudget(e.target.value)}
+          className={INPUT}
+        />
+      </div>
+
+      <div>
+        <span className="mb-1 block text-sm font-medium">Technologies</span>
+        <TechnologyPicker value={technologies} onChange={setTechnologies} disabled={saving} />
       </div>
 
       <div>

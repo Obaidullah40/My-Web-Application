@@ -49,6 +49,7 @@ export interface ClientInvoice {
   totalPaid: number;
   balanceDue: number;
   status: string;
+  projectAmount?: number; // only on the project page: this project's part of a shared invoice
 }
 
 export interface ClientPayment {
