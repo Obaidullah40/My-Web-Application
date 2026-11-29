@@ -33,6 +33,7 @@ export default function WebsiteProfilePage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -47,6 +48,21 @@ export default function WebsiteProfilePage() {
     }
     load();
   }, []);
+
+  // Copies the text the website shows today into the database, so it can be edited here.
+  async function handleImport() {
+    setError('');
+    setImporting(true);
+    try {
+      await api('/profile/import-defaults', { method: 'POST' });
+      const res = await api<ProfileResponse>('/profile');
+      setValues(res.profile);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load the website text');
+    } finally {
+      setImporting(false);
+    }
+  }
 
   function change(changes: Partial<WebsiteProfile>) {
     setSaved(false);
@@ -104,10 +120,17 @@ export default function WebsiteProfilePage() {
       </p>
 
       {!values.name && (
-        <p className="mb-4 max-w-3xl rounded bg-yellow-50 px-3 py-2 text-sm text-yellow-900">
-          Nothing is saved yet, so the website shows its built-in text. Fill in the form below, or run{' '}
-          <code>node scripts/seedProfile.js</code> in the server folder to load the current text and then edit it.
-        </p>
+        <div className="mb-4 max-w-3xl rounded bg-yellow-50 px-3 py-3 text-sm text-yellow-900">
+          <p>Nothing is saved here yet, so the website still shows its built-in text. Load it below to edit it, or fill in the form.</p>
+          <button
+            type="button"
+            onClick={handleImport}
+            disabled={importing}
+            className="mt-3 rounded bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+          >
+            {importing ? 'Loading...' : "Load the website's current text"}
+          </button>
+        </div>
       )}
 
       <form onSubmit={handleSubmit} className="max-w-3xl space-y-5 rounded-lg border border-gray-200 bg-white p-5">
