@@ -11,14 +11,16 @@ interface Props {
   max?: number;
 }
 
-const MAX_BYTES = 8 * 1024 * 1024; // 8 MB
-const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const BUTTON = 'rounded border border-gray-300 px-2 py-1 text-xs hover:bg-gray-50 disabled:opacity-40';
+
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+export const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB
 
 // Uploads a picture straight from the browser to Cloudinary.
 // The server only signs the upload, so the secret key never reaches the browser.
-async function uploadToCloudinary(file: File): Promise<string> {
-  const sign = await api<UploadSignature>('/uploads/sign', { method: 'POST' });
+// kind picks the Cloudinary folder: portfolio pictures or blog pictures.
+export async function uploadToCloudinary(file: File, kind: 'portfolio' | 'blog' = 'portfolio'): Promise<string> {
+  const sign = await api<UploadSignature>('/uploads/sign', { method: 'POST', body: JSON.stringify({ kind }) });
 
   const form = new FormData();
   form.append('file', file);
@@ -58,8 +60,8 @@ export default function ImageUploader({ value, onChange, max = 12 }: Props) {
     try {
       for (let i = 0; i < list.length; i += 1) {
         const file = list[i];
-        if (!TYPES.includes(file.type)) throw new Error(`${file.name}: please choose a PNG, JPG or WebP picture`);
-        if (file.size > MAX_BYTES) throw new Error(`${file.name} is bigger than 8 MB`);
+        if (!IMAGE_TYPES.includes(file.type)) throw new Error(`${file.name}: please choose a PNG, JPG or WebP picture`);
+        if (file.size > MAX_IMAGE_BYTES) throw new Error(`${file.name} is bigger than 8 MB`);
         setBusy(`Uploading ${i + 1} of ${list.length}...`);
         added.push({ url: await uploadToCloudinary(file), caption: '' });
       }

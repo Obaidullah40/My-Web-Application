@@ -24,6 +24,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/admin/inquiries', label: 'Inquiries' },
       { href: '/admin/portfolio', label: 'Portfolio' },
+      { href: '/admin/blog', label: 'Blog' },
       { href: '/admin/skills', label: 'Skills' },
       { href: '/admin/services', label: 'Services' },
       { href: '/admin/experience', label: 'Experience' },
