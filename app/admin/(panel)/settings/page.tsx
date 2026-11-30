@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import type { Settings, SettingsResponse } from '@/types/settings';
+import type { InvoiceNumbering, Settings, SettingsPayload, SettingsResponse } from '@/types/settings';
 
 const INPUT = 'w-full rounded border border-gray-300 px-3 py-2 text-sm';
 const DEFAULT_COLOR = '#1e40af';
@@ -18,7 +18,22 @@ const EMPTY: Settings = {
   footerText: '',
   logo: '',
   brandColor: '',
+  invoicePrefix: '',
+  defaultCurrency: '',
+  defaultTerms: '',
+  defaultNotes: '',
+  defaultDueDays: null,
 };
+
+const DEFAULT_PREFIX = 'INV-{YYYY}-';
+
+// The same rule as the server: {YYYY} becomes this year, numbers have at least 3 digits.
+function previewNumber(prefix: string, next: string) {
+  const resolved = (prefix.trim() || DEFAULT_PREFIX).replace(/\{YYYY\}/g, String(new Date().getFullYear()));
+  const number = Number(next);
+  if (!Number.isInteger(number) || number < 1) return `${resolved}...`;
+  return `${resolved}${String(number).padStart(3, '0')}`;
+}
 
 // Shrinks the chosen picture so it stays small, and keeps transparency (PNG).
 function resizeImage(file: File): Promise<string> {
@@ -60,6 +75,9 @@ function resizeImage(file: File): Promise<string> {
 
 export default function SettingsPage() {
   const [values, setValues] = useState<Settings>(EMPTY);
+  const [numbering, setNumbering] = useState<InvoiceNumbering | null>(null);
+  const [nextNumber, setNextNumber] = useState('');
+  const [dueDays, setDueDays] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -69,7 +87,7 @@ export default function SettingsPage() {
     async function load() {
       try {
         const res = await api<SettingsResponse>('/settings');
-        setValues(res.settings);
+        applyResponse(res);
       } catch (err) {
         setError(err instanceof ApiError ? err.message : 'Could not load settings');
       } finally {
@@ -79,7 +97,14 @@ export default function SettingsPage() {
     load();
   }, []);
 
-  function set<K extends keyof Settings>(key: K, value: string) {
+  function applyResponse(res: SettingsResponse) {
+    setValues(res.settings);
+    setNumbering(res.invoiceNumbering);
+    setNextNumber(String(res.invoiceNumbering.nextNumber));
+    setDueDays(res.settings.defaultDueDays === null ? '' : String(res.settings.defaultDueDays));
+  }
+
+  function set<K extends Exclude<keyof Settings, 'defaultDueDays'>>(key: K, value: string) {
     setSaved(false);
     setValues((prev) => ({ ...prev, [key]: value }));
   }
@@ -102,11 +127,21 @@ export default function SettingsPage() {
     setSaved(false);
     setSaving(true);
     try {
+      const payload: SettingsPayload = {
+        ...values,
+        defaultDueDays: dueDays.trim() === '' ? null : Number(dueDays),
+      };
+      // Only send the next number when the admin changed it, so saving other settings
+      // never moves the counter. (A new prefix without a number continues after the
+      // highest invoice that already uses it, or starts at 001.)
+      if (numbering && nextNumber.trim() !== '' && nextNumber !== String(numbering.nextNumber)) {
+        payload.nextInvoiceNumber = Number(nextNumber);
+      }
       const res = await api<SettingsResponse>('/settings', {
         method: 'PUT',
-        body: JSON.stringify(values),
+        body: JSON.stringify(payload),
       });
-      setValues(res.settings);
+      applyResponse(res);
       setSaved(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save settings');
@@ -122,7 +157,7 @@ export default function SettingsPage() {
   return (
     <main>
       <h1 className="mb-1 text-2xl font-semibold">Settings</h1>
-      <p className="mb-4 text-sm text-gray-600">These details are printed on your invoices.</p>
+      <p className="mb-4 text-sm text-gray-600">Your business details, invoice design and invoice defaults.</p>
 
       <form onSubmit={handleSubmit} className="max-w-2xl space-y-4 rounded-lg border border-gray-200 bg-white p-5">
         {error && (
@@ -273,6 +308,113 @@ export default function SettingsPage() {
             value={values.footerText}
             onChange={(e) => set('footerText', e.target.value)}
             placeholder="Thank you for your business"
+            className={INPUT}
+          />
+        </div>
+
+        <h2 className="pt-2 text-lg font-semibold">Invoice numbers and defaults</h2>
+        <p className="-mt-2 text-sm text-gray-600">Used when you create a new invoice. Existing invoices keep their numbers.</p>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="invoicePrefix" className="mb-1 block text-sm font-medium">
+              Number prefix
+            </label>
+            <input
+              id="invoicePrefix"
+              value={values.invoicePrefix}
+              onChange={(e) => set('invoicePrefix', e.target.value)}
+              placeholder={DEFAULT_PREFIX}
+              maxLength={20}
+              className={INPUT}
+            />
+            <p className="mt-1 text-xs text-gray-500">
+              {'{YYYY}'} becomes the year of the invoice, so numbering starts again at 001 every year. Letters, numbers
+              and - _ / . only.
+            </p>
+          </div>
+          <div>
+            <label htmlFor="nextInvoiceNumber" className="mb-1 block text-sm font-medium">
+              Next number
+            </label>
+            <input
+              id="nextInvoiceNumber"
+              type="number"
+              min={1}
+              step={1}
+              value={nextNumber}
+              onChange={(e) => {
+                setSaved(false);
+                setNextNumber(e.target.value);
+              }}
+              className={INPUT}
+            />
+            <p className="mt-1 text-xs text-gray-500">
+              Next invoice: <span className="font-medium text-gray-800">{previewNumber(values.invoicePrefix, nextNumber)}</span>.
+              A number that is already used is skipped.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="defaultCurrency" className="mb-1 block text-sm font-medium">
+              Default currency
+            </label>
+            <input
+              id="defaultCurrency"
+              value={values.defaultCurrency}
+              onChange={(e) => set('defaultCurrency', e.target.value.toUpperCase())}
+              placeholder="BDT"
+              maxLength={3}
+              className={INPUT}
+            />
+          </div>
+          <div>
+            <label htmlFor="defaultDueDays" className="mb-1 block text-sm font-medium">
+              Due after (days)
+            </label>
+            <input
+              id="defaultDueDays"
+              type="number"
+              min={0}
+              max={365}
+              step={1}
+              value={dueDays}
+              onChange={(e) => {
+                setSaved(false);
+                setDueDays(e.target.value);
+              }}
+              placeholder="No default due date"
+              className={INPUT}
+            />
+            <p className="mt-1 text-xs text-gray-500">Due date = issue date + these days. Leave empty for none.</p>
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="defaultTerms" className="mb-1 block text-sm font-medium">
+            Default payment terms
+          </label>
+          <textarea
+            id="defaultTerms"
+            rows={2}
+            value={values.defaultTerms}
+            onChange={(e) => set('defaultTerms', e.target.value)}
+            placeholder="50% advance, the rest on delivery"
+            className={INPUT}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="defaultNotes" className="mb-1 block text-sm font-medium">
+            Default notes
+          </label>
+          <textarea
+            id="defaultNotes"
+            rows={2}
+            value={values.defaultNotes}
+            onChange={(e) => set('defaultNotes', e.target.value)}
             className={INPUT}
           />
         </div>

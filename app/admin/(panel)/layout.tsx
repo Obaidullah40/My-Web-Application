@@ -17,6 +17,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/projects', label: 'Projects' },
       { href: '/admin/invoices', label: 'Invoices' },
       { href: '/admin/payments', label: 'Payments' },
+      { href: '/admin/reports', label: 'Reports' },
     ],
   },
   {
