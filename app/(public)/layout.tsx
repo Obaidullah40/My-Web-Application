@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     'Freelance Developer Dhaka',
   ],
   authors: [{ name: 'Muhammad Obaidullah' }],
-  alternates: { canonical: '/' },
+  alternates: { canonical: '/', types: { 'application/rss+xml': '/blog/rss.xml' } },
   openGraph: {
     type: 'website',
     url: SITE_URL,
@@ -49,6 +49,7 @@ const NAV = [
   { id: 'experience', label: 'Experience' },
   { id: 'projects', label: 'Projects' },
   { id: 'services', label: 'Services' },
+  { id: 'blog', label: 'Blog', href: '/blog' },
   { id: 'contact', label: 'Contact' },
 ];
 

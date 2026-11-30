@@ -30,3 +30,16 @@ export function formatMoney(amount: number, currency = 'BDT'): string {
 export function labelize(text: string): string {
   return text.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
+
+// "2026-07-02T09:30:00.000Z" -> "02 Jul 2026, 3:30 pm" (in the viewer's own time zone)
+export function formatDateTime(value?: string | null): string {
+  if (!value) return '—';
+  return new Date(value).toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}

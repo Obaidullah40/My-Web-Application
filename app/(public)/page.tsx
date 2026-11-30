@@ -3,16 +3,21 @@ import Contact from '@/components/site/Contact';
 import Experience from '@/components/site/Experience';
 import Hero from '@/components/site/Hero';
 import JsonLd from '@/components/site/JsonLd';
+import LatestPosts from '@/components/site/LatestPosts';
 import Process from '@/components/site/Process';
 import Projects from '@/components/site/Projects';
 import Services from '@/components/site/Services';
 import Skills from '@/components/site/Skills';
 import Testimonials from '@/components/site/Testimonials';
+import { getPosts } from '@/lib/site/blog';
 import { SITE_URL } from '@/lib/site/config';
 import { getSiteContent } from '@/lib/site/getSiteContent';
 
 export default async function HomePage() {
-  const { profile, skillGroups, services, experience, projects, process, testimonials } = await getSiteContent();
+  const [{ profile, skillGroups, services, experience, projects, process, testimonials }, { posts }] = await Promise.all([
+    getSiteContent(),
+    getPosts({ limit: 3 }),
+  ]);
   const github = profile.socials.find((social) => social.label === 'GitHub');
 
   return (
@@ -40,6 +45,7 @@ export default async function HomePage() {
       {services.length > 0 && <Services services={services} />}
       <Process steps={process} />
       <Testimonials items={testimonials} />
+      <LatestPosts posts={posts} />
       <Contact profile={profile} services={services} />
     </>
   );

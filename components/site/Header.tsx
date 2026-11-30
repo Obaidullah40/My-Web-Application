@@ -9,6 +9,7 @@ import ThemeToggle from '@/components/site/ThemeToggle';
 interface NavItem {
   id: string;
   label: string;
+  href?: string; // a separate page (like /blog) instead of a section of the home page
 }
 
 interface Props {
@@ -29,6 +30,7 @@ export default function Header({ name, nav }: Props) {
       return undefined;
     }
     const sections = nav
+      .filter((item) => !item.href)
       .map((item) => document.getElementById(item.id))
       .filter((el): el is HTMLElement => el !== null);
     if (sections.length === 0 || typeof IntersectionObserver === 'undefined') return undefined;
@@ -54,9 +56,12 @@ export default function Header({ name, nav }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
-  const linkClass = (id: string) =>
+  const isActive = (item: NavItem) => (item.href ? pathname.startsWith(item.href) : active === item.id);
+  const hrefOf = (item: NavItem) => item.href ?? `/#${item.id}`;
+
+  const linkClass = (item: NavItem) =>
     `rounded-full px-3 py-2 text-sm font-medium transition ${
-      active === id ? 'bg-site-surface2 text-site-accent' : 'text-site-muted hover:text-site-text'
+      isActive(item) ? 'bg-site-surface2 text-site-accent' : 'text-site-muted hover:text-site-text'
     }`;
 
   return (
@@ -76,7 +81,12 @@ export default function Header({ name, nav }: Props) {
 
         <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
           {nav.map((item) => (
-            <Link key={item.id} href={`/#${item.id}`} className={linkClass(item.id)}>
+            <Link
+              key={item.id}
+              href={hrefOf(item)}
+              aria-current={item.href && isActive(item) ? 'page' : undefined}
+              className={linkClass(item)}
+            >
               {item.label}
             </Link>
           ))}
@@ -113,7 +123,7 @@ export default function Header({ name, nav }: Props) {
             {nav.map((item) => (
               <li key={item.id}>
                 <Link
-                  href={`/#${item.id}`}
+                  href={hrefOf(item)}
                   onClick={() => setOpen(false)}
                   className="block rounded-lg px-3 py-3 text-base font-medium text-site-muted hover:bg-site-surface2 hover:text-site-text"
                 >
