@@ -22,6 +22,7 @@ export default function InquiriesPage() {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [importantOnly, setImportantOnly] = useState(false);
   const [spamOnly, setSpamOnly] = useState(false);
+  const [quoteOnly, setQuoteOnly] = useState(false);
   const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
@@ -34,6 +35,7 @@ export default function InquiriesPage() {
       if (unreadOnly) params.set('unread', 'true');
       if (importantOnly) params.set('important', 'true');
       if (spamOnly) params.set('spam', 'true');
+      if (quoteOnly) params.set('source', 'quote');
       const res = await api<InquiryListResponse>(`/inquiries?${params.toString()}`);
       setInquiries(res.data);
       setPagination(res.pagination);
@@ -43,7 +45,7 @@ export default function InquiriesPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, status, unreadOnly, importantOnly, spamOnly]);
+  }, [page, search, status, unreadOnly, importantOnly, spamOnly, quoteOnly]);
 
   useEffect(() => {
     load();
@@ -59,7 +61,7 @@ export default function InquiriesPage() {
     <main>
       <h1 className="text-2xl font-semibold">Inquiries</h1>
       <p className="mt-1 text-sm text-gray-600">
-        Messages from the contact form of your website: {summary.new} new, {summary.unread} unread, {summary.total} in total.
+        Messages from the contact form and the Hire me page of your website: {summary.new} new, {summary.unread} unread, {summary.total} in total.
         {summary.spam > 0 && (
           <>
             {' '}
@@ -81,7 +83,7 @@ export default function InquiriesPage() {
         <input
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
-          placeholder="Search name, email or message"
+          placeholder="Search name, email, message or budget"
           aria-label="Search inquiries"
           className="w-full max-w-xs rounded border border-gray-300 px-3 py-2 text-sm"
         />
@@ -134,6 +136,17 @@ export default function InquiriesPage() {
           />
           Spam only
         </label>
+        <label className="flex items-center gap-1.5 text-sm">
+          <input
+            type="checkbox"
+            checked={quoteOnly}
+            onChange={(e) => {
+              setPage(1);
+              setQuoteOnly(e.target.checked);
+            }}
+          />
+          Quote requests only
+        </label>
         <button type="submit" className="rounded border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50">
           Search
         </button>
@@ -185,7 +198,15 @@ export default function InquiriesPage() {
                     </Link>
                     <p className="text-xs text-gray-500">{inquiry.email || inquiry.phone}</p>
                   </td>
-                  <td className="px-4 py-3">{inquiry.service || '—'}</td>
+                  <td className="px-4 py-3">
+                    {inquiry.service || '—'}
+                    {inquiry.source === 'quote page' && (
+                      <p className="mt-0.5 text-xs text-gray-500">
+                        <span className="rounded bg-blue-50 px-1.5 py-0.5 font-medium text-blue-700">Quote</span>
+                        {inquiry.budget ? ` ${inquiry.budget}` : ''}
+                      </p>
+                    )}
+                  </td>
                   <td className="max-w-xs px-4 py-3">
                     <p className="truncate text-gray-700">{inquiry.message}</p>
                   </td>

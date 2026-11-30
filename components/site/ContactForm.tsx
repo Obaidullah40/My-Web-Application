@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRef, useState } from 'react';
 import Icon from '@/components/site/Icons';
 
@@ -49,6 +50,7 @@ export default function ContactForm({ email, whatsapp, services }: Props) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          form: 'contact',
           name,
           email: fromEmail,
           phone,
@@ -116,7 +118,12 @@ export default function ContactForm({ email, whatsapp, services }: Props) {
   return (
     <form onSubmit={handleSubmit} className="rounded-2xl border border-site-border bg-site-surface p-6" noValidate>
       <h3 className="text-xl font-bold">Send me a message</h3>
-      <p className="mt-1 text-sm text-site-muted">Tell me about your project. I reply within 24 hours.</p>
+      <p className="mt-1 text-sm text-site-muted">
+        Tell me about your project. I reply within 24 hours. Need a price?{' '}
+        <Link href="/hire-me" className="font-medium text-site-accent underline underline-offset-2">
+          Get a quote
+        </Link>
+      </p>
 
       {error && (
         <p role="alert" className="mt-4 rounded-lg bg-red-500/10 px-4 py-3 text-sm text-red-500">
@@ -148,7 +155,6 @@ export default function ContactForm({ email, whatsapp, services }: Props) {
                 {service}
               </option>
             ))}
-            <option value="Hire me / Get a quote">Hire me / Get a quote</option>
           </select>
         </div>
       </div>

@@ -58,7 +58,7 @@ export default function Hero({ profile, techs }: { profile: Profile; techs: stri
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
-              href="/#contact"
+              href="/hire-me"
               className="inline-flex items-center gap-2 rounded-full bg-site-accent px-7 py-3.5 font-semibold text-site-bg shadow-glow transition hover:-translate-y-0.5 hover:opacity-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
             >
               Hire me / Get a quote

@@ -31,7 +31,7 @@ export default function Services({ services }: { services: Service[] }) {
               ))}
             </ul>
             <Link
-              href="/#contact"
+              href={`/hire-me?service=${encodeURIComponent(service.title)}`}
               className="mt-6 inline-flex items-center gap-1.5 pt-2 text-sm font-semibold text-site-accent"
             >
               Get a quote
