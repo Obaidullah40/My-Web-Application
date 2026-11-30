@@ -78,7 +78,7 @@ export default function Header({ name, nav }: Props) {
         <div className="flex items-center gap-2">
           <ThemeToggle />
           <Link
-            href="/#contact"
+            href="/hire-me"
             className="hidden rounded-full bg-site-accent px-5 py-2.5 text-sm font-semibold text-site-bg shadow-glow transition hover:opacity-90 sm:inline-block"
           >
             Hire me
@@ -116,7 +116,7 @@ export default function Header({ name, nav }: Props) {
             ))}
             <li className="mt-2">
               <Link
-                href="/#contact"
+                href="/hire-me"
                 onClick={() => setOpen(false)}
                 className="block rounded-full bg-site-accent px-5 py-3 text-center text-sm font-semibold text-site-bg"
               >

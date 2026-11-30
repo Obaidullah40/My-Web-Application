@@ -11,6 +11,7 @@ export interface Inquiry {
   subject?: string;
   service?: string;
   budget?: string;
+  timeline?: string;
   message: string;
   status: InquiryStatus;
   isRead: boolean;

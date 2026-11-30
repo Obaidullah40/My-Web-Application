@@ -155,6 +155,12 @@ export default function InquiryDetailPage() {
           <span className="text-gray-500">Budget: </span>
           {inquiry.budget || '—'}
         </p>
+        {(inquiry.timeline || inquiry.source === 'quote page') && (
+          <p>
+            <span className="text-gray-500">Timeline: </span>
+            {inquiry.timeline || '—'}
+          </p>
+        )}
       </div>
 
       <div className="mt-4 rounded-lg border border-gray-200 bg-white p-4">

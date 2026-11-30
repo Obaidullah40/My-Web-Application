@@ -147,7 +147,7 @@ export default async function ProjectPage({ params }: Props) {
         <h2 className="text-2xl font-bold">Need something like this?</h2>
         <p className="mt-2 text-site-muted">Tell me about your idea and I will reply within 24 hours.</p>
         <Link
-          href="/#contact"
+          href="/hire-me"
           className="mt-5 inline-flex items-center gap-2 rounded-full bg-site-accent px-6 py-3 font-semibold text-site-bg shadow-glow transition hover:opacity-90"
         >
           Hire me / Get a quote
