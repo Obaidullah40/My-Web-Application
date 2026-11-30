@@ -12,6 +12,13 @@ function cleanSiteUrl(value: string | undefined): string {
   return FALLBACK;
 }
 
-// The address of the public website. Set NEXT_PUBLIC_SITE_URL in client/.env.local
-// (for example https://yourname.vercel.app) once you know the real address.
-export const SITE_URL = cleanSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
+// On Vercel: the project's main address, which Vercel provides by itself. It is the .vercel.app
+// address now, and becomes your own domain once you add one as the production domain.
+function vercelProductionUrl(): string | undefined {
+  const host = (process.env.VERCEL_PROJECT_PRODUCTION_URL || '').trim();
+  return host ? `https://${host}` : undefined;
+}
+
+// The address of the public website (search engines, sitemap, social previews).
+// Order: NEXT_PUBLIC_SITE_URL if set, otherwise Vercel's main address, otherwise the fallback.
+export const SITE_URL = cleanSiteUrl(process.env.NEXT_PUBLIC_SITE_URL || vercelProductionUrl());
