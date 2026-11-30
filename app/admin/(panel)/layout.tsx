@@ -72,8 +72,14 @@ function Shell({ children }: { children: React.ReactNode }) {
             </div>
           ))}
         </nav>
-        <div className="px-4 py-3">
-          <button onClick={logout} className="text-sm text-gray-600 underline">
+        <div className="flex gap-4 px-4 py-3 md:flex-col md:gap-2">
+          <Link
+            href="/admin/account"
+            className={`text-sm underline ${pathname.startsWith('/admin/account') ? 'font-semibold text-gray-900' : 'text-gray-600'}`}
+          >
+            Change password
+          </Link>
+          <button onClick={logout} className="text-left text-sm text-gray-600 underline">
             Log out
           </button>
         </div>
