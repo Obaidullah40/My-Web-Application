@@ -7,6 +7,7 @@ import { formatMoney, todayInput } from '@/lib/format';
 import type { Invoice, InvoiceListResponse, InvoicePayload, ItemType } from '@/types/invoice';
 import type { Client, ClientListResponse } from '@/types/client';
 import type { ProjectListItem, ProjectListResponse } from '@/types/project';
+import type { SettingsResponse } from '@/types/settings';
 
 interface Props {
   mode: 'create' | 'edit';
@@ -121,6 +122,34 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
   const [saving, setSaving] = useState(false);
   // Blocks a second click before the button has had time to turn grey.
   const savingRef = useRef(false);
+
+  // A new invoice starts with the defaults from Settings (currency, due date, terms, notes).
+  // Only empty or untouched fields are filled, so nothing the admin typed is replaced.
+  const [nextNumberHint, setNextNumberHint] = useState('');
+  useEffect(() => {
+    if (mode !== 'create' || initial) return;
+    api<SettingsResponse>('/settings')
+      .then(({ settings, invoiceNumbering }) => {
+        setNextNumberHint(invoiceNumbering.preview);
+        if (settings.defaultCurrency) {
+          setCurrency((current) => (current === 'BDT' ? settings.defaultCurrency : current));
+        }
+        if (settings.defaultTerms) setTerms((current) => current || settings.defaultTerms);
+        if (settings.defaultNotes) setNotes((current) => current || settings.defaultNotes);
+        if (settings.defaultDueDays !== null) {
+          const days = settings.defaultDueDays;
+          setDueDate((current) => {
+            if (current) return current;
+            const date = new Date(`${today()}T00:00:00Z`);
+            date.setUTCDate(date.getUTCDate() + days);
+            return date.toISOString().slice(0, 10);
+          });
+        }
+      })
+      .catch(() => {
+        // Defaults are a convenience: the form still works without them.
+      });
+  }, [mode, initial]);
 
   useEffect(() => {
     api<ClientListResponse>('/clients?limit=100')
@@ -341,6 +370,16 @@ export default function InvoiceForm({ mode, initial, lockParties = false, cancel
       {error && (
         <p role="alert" className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
+        </p>
+      )}
+
+      {nextNumberHint && (
+        <p className="text-sm text-gray-600">
+          Invoice number: <span className="font-medium text-gray-900">{nextNumberHint}</span> (given when saved;{' '}
+          <Link href="/admin/settings" className="underline">
+            change in Settings
+          </Link>
+          )
         </p>
       )}
 
